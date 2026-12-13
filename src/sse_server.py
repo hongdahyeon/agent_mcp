@@ -8,6 +8,10 @@ import uvicorn
 import logging
 import os
 import sys
+from dotenv import load_dotenv
+
+# .env 파일 로드
+load_dotenv()
 
 # 프로젝트 루트를 sys.path에 추가하여 'src' 모듈을 찾을 수 있게 합니다.
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,7 +23,8 @@ from src.utils.auth import verify_token
 from src.db import get_user, get_access_token
 from src.utils.context import set_current_user, clear_current_user
 # Include Routers
-from src.routers import auth, users, mcp as mcp_router, system, email, files, openapi, execution, admin_db
+from src.routers import auth, users, mcp as mcp_router, system, email, files, openapi, execution, admin_db, notification, mcp_execution, export
+from src.routers import token
 
 """
     - routers/*.py
@@ -70,7 +75,16 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Shutdown error: {e}")
 
-app = FastAPI(lifespan=lifespan)
+# FastAPI 인스턴스 생성 -> swagger ui 문서화
+app = FastAPI(
+    title="Agent MCP API",
+    description="MCP(Model Context Protocol) 서버 및 REST API 프록시 서비스",
+    version="1.0.0",
+    lifespan=lifespan
+)
+logger.info("Swagger UI: http://localhost:8000/docs")
+logger.info("ReDoc: http://localhost:8000/redoc")
+
 sse = SseServerTransport("/messages")
 
 # CORS
@@ -103,12 +117,20 @@ app.include_router(files.router)
 app.include_router(openapi.router)
 app.include_router(execution.router)
 app.include_router(admin_db.router)
+app.include_router(notification.router)
+app.include_router(mcp_execution.router)
+app.include_router(token.router)
+app.include_router(export.router)
 
 # ==========================================
 # 4. SSE Handler (Integrated)
+# - EventSource 객체는 HTTP 헤더를 직접 설정할 수 없다.
 # ==========================================
 @app.get("/sse")
-async def handle_sse(request: Request, token: str = Query(None)):
+async def handle_sse(
+    request: Request,
+    token: str = Query(None)
+):
     print(f"*** SSE REQUEST RECEIVED. Token: {token} ***")
     try:
         if token:

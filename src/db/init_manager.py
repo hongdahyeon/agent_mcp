@@ -25,7 +25,8 @@ def init_db():
         is_locked TEXT DEFAULT 'N',
         is_delete TEXT DEFAULT 'N' NOT NULL,
         is_approved TEXT DEFAULT 'N' NOT NULL,
-        login_fail_count INTEGER DEFAULT 0
+        login_fail_count INTEGER DEFAULT 0,
+        telegram_chat_id TEXT
     )
     ''')
     
@@ -264,6 +265,55 @@ def init_db():
         expires_at TEXT NOT NULL,
         is_verified TEXT DEFAULT 'N',
         reg_dt TEXT DEFAULT (datetime('now', 'localtime'))
+    )
+    ''')
+    
+    # 19. 알림 센터 테이블
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS h_notification (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        receive_user_uid INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        reg_dt TEXT DEFAULT (datetime('now', 'localtime')),
+        is_read TEXT DEFAULT 'N',
+        read_dt TEXT,
+        delete_at TEXT,
+        send_user_uid INTEGER,
+        FOREIGN KEY (receive_user_uid) REFERENCES h_user (uid),
+        FOREIGN KEY (send_user_uid) REFERENCES h_user (uid)
+    )
+    ''')
+    # 인덱스 추가 (조회 성능 최적화)
+    # - 시스템의 응답 속도와 조회 성능을 최적화하기 위함
+    # (1) receive_user_uid 인덱스: 특정 사용자의 알림 목록을 불러올 때 사용
+    #  => 사용자가 로그인하거나 알림 센터를 열때마다 검색을 해오게 되면, 매전 테이블 전체를 훑어야 하는 문제 발생
+    #  => 인덱스가 있으면 해당 유저의 알림만 즉시 찾아낼 수 있어 사용자가 많아져도 속도 유지
+    # (2) reg_dt 인덱스: 알림을 최신순으로 정렬해서 보여줄 때 사용
+    #  => 알림 센터의 모든 쿼리는 항상 'ORDER BY reg_dt DESC'를 사용하기 때문에 인덱스가 있으면 정렬 속도 향상
+    #  => 인덱스가 있으면 DB가 별도의 정렬 연산이 없어도 인덱스를 따라 최신 데이터를 매우 빠르게 가져온다.
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_notify_receive_user ON h_notification (receive_user_uid)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_notify_reg_dt ON h_notification (reg_dt)')
+
+    # 20. 외부 액세스 토큰 - 커스텀 도구 매핑 테이블
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS h_access_token_tool_map (
+        token_id INTEGER NOT NULL,
+        tool_id INTEGER NOT NULL,
+        PRIMARY KEY (token_id, tool_id),
+        FOREIGN KEY (token_id) REFERENCES h_access_token (id) ON DELETE CASCADE,
+        FOREIGN KEY (tool_id) REFERENCES h_custom_tool (id) ON DELETE CASCADE
+    )
+    ''')
+
+    # 21. 외부 액세스 토큰 - OpenAPI 매핑 테이블
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS h_access_token_openapi_map (
+        token_id INTEGER NOT NULL,
+        openapi_id INTEGER NOT NULL,
+        PRIMARY KEY (token_id, openapi_id),
+        FOREIGN KEY (token_id) REFERENCES h_access_token (id) ON DELETE CASCADE,
+        FOREIGN KEY (openapi_id) REFERENCES h_openapi (id) ON DELETE CASCADE
     )
     ''')
 

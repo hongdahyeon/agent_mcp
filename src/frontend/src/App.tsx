@@ -1,45 +1,49 @@
 import { useEffect, useState } from 'react';
-import { OtpHistory } from './components/OtpHistory';
-import { AccessTokenManager } from './components/AccessTokenManager';
+import { OtpHistory } from './components/history/OtpHistory';
+import { AccessTokenManager } from './components/mcp/AccessTokenManager';
 import clsx from 'clsx';
 import { useMcp } from './hooks/useMcp';
-import { Dashboard } from './components/Dashboard';
-import { Tester } from './components/Tester';
-import { LogViewer } from './components/LogViewer';
-import { Login } from './components/Login';
-import { LoginHistViewer } from './components/LoginHistViewer';
-import { Users } from './components/Users';
-import { UsageHistory } from './components/UsageHistory';
-import { SchemaManager } from './components/SchemaManager';
-import { LimitManagement } from './components/LimitManagement';
-import { CustomTools } from './components/CustomTools';
-import { MyPage } from './components/MyPage';
-import { SystemConfig } from './components/SystemConfig';
-import { EmailSender } from './components/EmailSender';
-import { EmailHistory } from './components/EmailHistory';
-import { FileManager } from './components/FileManager';
-import { OpenApiManager } from './components/OpenApiManager';
-import { OpenApiMetaManager } from './components/OpenApiMetaManager';
-import OpenApiStats from './components/OpenApiStats';
-import OpenApiLimit from './components/OpenApiLimit';
-import DbBackupManager from './components/DbBackupManager';
-import SchedulerManager from './components/SchedulerManager';
+import { Dashboard } from './components/dashboard/Dashboard';
+import { Tester } from './components/functions/Tester';
+import { LogViewer } from './components/functions/LogViewer';
+import { Login } from './components/auth/Login';
+import { LoginHistViewer } from './components/history/LoginHistViewer';
+import { Users } from './components/system/Users';
+import { UsageHistory } from './components/mcp/UsageHistory';
+import { SchemaManager } from './components/system/SchemaManager';
+import { LimitManagement } from './components/mcp/LimitManagement';
+import { CustomTools } from './components/mcp/CustomTools';
+import { MyPage } from './components/auth/MyPage';
+import { SystemConfig } from './components/system/SystemConfig';
+import { EmailSender } from './components/functions/EmailSender';
+import { EmailHistory } from './components/history/EmailHistory';
+import { FileManager } from './components/functions/FileManager';
+import { OpenApiManager } from './components/openapi/OpenApiManager';
+import { OpenApiMetaManager } from './components/openapi/OpenApiMetaManager';
+import OpenApiStats from './components/openapi/OpenApiStats';
+import OpenApiLimit from './components/openapi/OpenApiLimit';
+import DbBackupManager from './components/system/DbBackupManager';
+import SchedulerManager from './components/system/SchedulerManager';
+import { NotificationManagement } from './components/history/NotificationManagement';
+import { NotificationBell } from './components/layout/NotificationBell';
 import type { User } from './types/auth';
 import { useTheme } from './hooks/useTheme';
 import {
-  Activity, Terminal, FileText, Clock,
-  CheckCircle2, XCircle, History, LogOut,
-  User as UserIcon, Users as UsersIcon, BarChart4, Database, Shield, Wrench, Settings, Send, File, Globe, Tag,
-  Menu, Sun, Moon, ShieldCheck
+  CheckCircle2, XCircle, LogOut,
+  User as UserIcon, BarChart4, Menu, Sun, Moon
 } from 'lucide-react';
 import type { UsageData } from './types/UserUsage';
 import { getAuthHeaders } from './utils/auth';
+import { menuStructure } from './constants/menu';
+import type { ActiveView } from './constants/menu';
+import { useLanguage } from './contexts/LanguageContext';
 
 // 세션은 최대 3시간까지 유지할 수 있다.
 const SESSION_TIMEOUT = 3 * 60 * 60 * 1000; // 3 hours
 
 // 각 사용자의 사용량을 표시하는 컴포넌트
 function UsageBadge({ usageData }: { usageData: UsageData | null }) {
+  const { t } = useLanguage();
   if (!usageData) return null;
 
   const { usage, limit, remaining } = usageData;
@@ -53,13 +57,16 @@ function UsageBadge({ usageData }: { usageData: UsageData | null }) {
   }
 
   return (
-    <div className={clsx("flex items-center px-3 py-1.5 rounded-full text-xs font-medium mr-4 border border-transparent shadow-sm", badgeColor)} title="오늘 사용량 / 일일 한도">
+    <div className={clsx("flex items-center px-3 py-1.5 rounded-full text-xs font-medium mr-4 border border-transparent shadow-sm", badgeColor)} title={t('appUsageBadgeTooltip')}>
       <BarChart4 className="w-3.5 h-3.5 mr-1.5" />
       <span>
         {isUnlimited ? (
-          `사용: ${usage} (무제한)`
+          t('appUsageBadgeUnlimited').replace('{usage}', String(usage))
         ) : (
-          `사용: ${usage} / ${limit} (잔여: ${remaining})`
+          t('appUsageBadgeLimited')
+            .replace('{usage}', String(usage))
+            .replace('{limit}', String(limit))
+            .replace('{remaining}', String(remaining))
         )}
       </span>
     </div>
@@ -69,6 +76,7 @@ function UsageBadge({ usageData }: { usageData: UsageData | null }) {
 
 function App() {
   const { theme, toggleTheme } = useTheme();
+  const { language, setLanguage, t } = useLanguage();
   // 인증 상태 (Auth State): 세션 저장
   const [user, setUser] = useState<User | null>(() => {
     const stored = localStorage.getItem('user_session');
@@ -87,12 +95,6 @@ function App() {
     }
     return null;
   });
-
-  // 화면 상태 타입
-  type ActiveView = 'dashboard' | 'tester' | 'logs' | 'history' | 'users'
-    | 'usage-history' | 'email-history' | 'schema' | 'limits' | 'mypage'
-    | 'custom-tools' | 'access-tokens' | 'config' | 'email' | 'file-manager'
-    | 'openapi' | 'openapi-meta' | 'openapi-stats' | 'openapi-limits' | 'db-backup' | 'scheduler' | 'otp-history';
 
   // 화면 상태 (View State)
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
@@ -189,7 +191,7 @@ function App() {
 
         // 이미 만료되었는지 확인
         if (Date.now() - lastTs > SESSION_TIMEOUT) {
-          alert("세션이 만료되었습니다. 다시 로그인해주세요.");
+          alert(t('sessionExpired'));
           handleLogout();
           return;
         }
@@ -228,71 +230,7 @@ function App() {
     return <Login onLogin={handleLogin} />;
   }
 
-  interface MenuItem {
-    id: string;
-    label: string;
-    icon: React.ElementType;
-    adminOnly?: boolean;
-  }
 
-  interface MenuGroup {
-    label?: string; // Group Header (Optional)
-    items: MenuItem[];
-  }
-
-  // 메뉴 구성 정의
-  const menuStructure: MenuGroup[] = [
-    {
-      items: [
-        { id: 'dashboard', label: '대시보드', icon: Activity }
-      ]
-    },
-    {
-      label: '기능',
-      items: [
-        { id: 'tester', label: '도구 테스터', icon: Terminal },
-        { id: 'logs', label: '로그 뷰어', icon: FileText },
-        { id: 'email', label: '메일 발송', icon: Send },
-        { id: 'file-manager', label: '파일 관리', icon: File }
-      ]
-    },
-    {
-      label: '이력',
-      items: [
-        { id: 'history', label: '접속 이력', icon: History },
-        { id: 'usage-history', label: '도구사용 이력', icon: BarChart4, adminOnly: true },
-        { id: 'email-history', label: '메일 발송 이력', icon: FileText, adminOnly: true },
-        { id: 'otp-history', label: 'OTP 인증 이력', icon: ShieldCheck, adminOnly: true }
-      ]
-    },
-    {
-      label: 'OpenAPI 관리',
-      items: [
-        { id: 'openapi', label: 'OpenAPI 목록/테스트', icon: Globe }, // 일반 유저도 접근 가능, OpenAPI 사용 가능(수정/등록/삭제 불가능)
-        { id: 'openapi-meta', label: 'OpenAPI 메타 관리', icon: Tag, adminOnly: true },
-        { id: 'openapi-stats', label: 'OpenAPI 사용 통계', icon: BarChart4, adminOnly: true },
-        { id: 'openapi-limits', label: 'OpenAPI 사용 제한', icon: Shield, adminOnly: true }
-      ]
-    },
-    {
-      label: 'DB 관리',
-      items: [
-        { id: 'schema', label: 'DB 테이블 관리', icon: Database, adminOnly: true },
-        { id: 'db-backup', label: 'DB 백업/복구', icon: Database, adminOnly: true }
-      ]
-    },
-    {
-      label: '설정 및 관리',
-      items: [
-        { id: 'limits', label: '사용제한 관리', icon: Shield, adminOnly: true },
-        { id: 'scheduler', label: '스케줄러 관리', icon: Clock, adminOnly: true },
-        { id: 'custom-tools', label: '도구 생성', icon: Wrench, adminOnly: true },
-        { id: 'access-tokens', label: '보안 토큰 관리', icon: Wrench, adminOnly: true },
-        { id: 'config', label: '시스템 설정', icon: Settings, adminOnly: true },
-        { id: 'users', label: '사용자 관리', icon: UsersIcon, adminOnly: true }
-      ]
-    }
-  ];
 
   // Flattened items for finding labels in header (Simple utility)
   const allMenuItems = menuStructure.flatMap(g => g.items);
@@ -329,7 +267,7 @@ function App() {
               "flex items-center hover:bg-gray-200/50 dark:hover:bg-slate-800 rounded-lg transition-colors text-left group cursor-pointer overflow-hidden",
               isSidebarCollapsed ? "p-1" : "flex-1 p-1.5 -ml-1.5"
             )}
-            title="내 정보 관리"
+            title={t('myInfoManage')}
           >
             <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0 group-hover:bg-blue-200 dark:group-hover:bg-blue-900/50 transition-colors">
               <UserIcon className="w-4 h-4" />
@@ -342,7 +280,7 @@ function App() {
             )}
           </button>
           {!isSidebarCollapsed && (
-            <button onClick={handleLogout} className="ml-2 text-gray-400 hover:text-red-500 transition-colors p-1" title="로그아웃">
+            <button onClick={handleLogout} className="ml-2 text-gray-400 hover:text-red-500 transition-colors p-1" title={t('logout')}>
               <LogOut className="w-4 h-4" />
             </button>
           )}
@@ -357,7 +295,7 @@ function App() {
               <div key={gIdx} className="space-y-2">
                 {!isSidebarCollapsed && group.label && (
                   <h3 className="px-4 text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                    {group.label}
+                    {t(group.label)}
                   </h3>
                 )}
                 <div className="space-y-1">
@@ -372,10 +310,10 @@ function App() {
                           ? "bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-semibold shadow-sm" + (isSidebarCollapsed ? "" : " translate-x-1")
                           : "text-gray-600 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-slate-100"
                       )}
-                      title={isSidebarCollapsed ? item.label : undefined}
+                      title={isSidebarCollapsed ? t(item.label) : undefined}
                     >
                       <item.icon className={clsx("w-4 h-4 flex-shrink-0", isSidebarCollapsed ? "" : "mr-3", activeView === item.id ? "text-blue-600 dark:text-blue-400" : "text-gray-400 dark:text-slate-500")} />
-                      {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      {!isSidebarCollapsed && <span className="truncate">{t(item.label)}</span>}
                     </button>
                   ))}
                 </div>
@@ -398,25 +336,56 @@ function App() {
 
       {/* 메인 콘텐츠 영역 (Main Content) */}
       <main className="flex-1 overflow-hidden flex flex-col">
-        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-6 py-4 shadow-sm flex justify-between items-center z-10 transition-colors duration-300">
+        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-6 py-4 shadow-sm flex justify-between items-center z-40 transition-colors duration-300">
           <div className="flex items-center overflow-hidden">
             <button
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
               className="p-2 mr-4 text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors flex-shrink-0"
-              title={isSidebarCollapsed ? "사이드바 확장" : "사이드바 접기"}
+              title={isSidebarCollapsed ? t('toggleSidebarExpand') : t('toggleSidebarCollapse')}
             >
               <Menu className="w-5 h-5" />
             </button>
             <h2 className="text-xl font-semibold text-gray-800 dark:text-slate-100 truncate">
-              {allMenuItems.find(i => i.id === activeView)?.label || (activeView === 'mypage' ? '내 정보' : '')}
+              {allMenuItems.find(i => i.id === activeView) ? t(allMenuItems.find(i => i.id === activeView)!.label) : (activeView === 'mypage' ? t('myInfo') : '')}
             </h2>
           </div>
           <div className="flex items-center space-x-4 flex-shrink-0">
+            {/* Notification Bell */}
+            <NotificationBell />
+
+            {/* Language Toggle Group */}
+            <div className="flex items-center bg-gray-100 dark:bg-slate-800 rounded-lg p-0.5 gap-0.5">
+              <button
+                onClick={() => setLanguage('ko')}
+                className={clsx(
+                  "px-2.5 py-1 text-xs font-bold rounded-md transition-all duration-200",
+                  language === 'ko'
+                    ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                    : "text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300"
+                )}
+                title={t('langKo')}
+              >
+                KO
+              </button>
+              <button
+                onClick={() => setLanguage('en')}
+                className={clsx(
+                  "px-2.5 py-1 text-xs font-bold rounded-md transition-all duration-200",
+                  language === 'en'
+                    ? "bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                    : "text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300"
+                )}
+                title={t('langEn')}
+              >
+                EN
+              </button>
+            </div>
+
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
               className="p-2 text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-all duration-300"
-              title={theme === 'light' ? '다크 모드로 전환' : '라이트 모드로 전환'}
+              title={theme === 'light' ? t('themeDark') : t('themeLight')}
             >
               {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
             </button>
@@ -425,16 +394,13 @@ function App() {
             <div className="hidden sm:block">
               <UsageBadge usageData={usageData} />
             </div>
-            <div className="text-xs text-gray-400 font-mono hidden md:block">
-              {statusText}
-            </div>
           </div>
         </header>
 
         <div className="flex-1 overflow-y-auto p-8 relative">
           {activeView === 'dashboard' && <Dashboard stats={stats} theme={theme} role={user.role} onRefresh={refreshStats} />}
           {activeView === 'tester' && <Tester tools={availableTools} sendRpc={sendRpc} lastResult={lastResult} refreshTools={refreshTools} />}
-          {activeView === 'logs' && <LogViewer />}
+          {activeView === 'logs' && user.role === 'ROLE_ADMIN' && <LogViewer />}
           {activeView === 'email' && user && <EmailSender />}
           {activeView === 'email-history' && user.role === 'ROLE_ADMIN' && <EmailHistory />}
           {activeView === 'history' && <LoginHistViewer />}
@@ -454,6 +420,7 @@ function App() {
           {activeView === 'db-backup' && user.role === 'ROLE_ADMIN' && <DbBackupManager />}
           {activeView === 'scheduler' && user.role === 'ROLE_ADMIN' && <SchedulerManager />}
           {activeView === 'otp-history' && user.role === 'ROLE_ADMIN' && <OtpHistory />}
+          {activeView === 'notifications' && user.role === 'ROLE_ADMIN' && <NotificationManagement />}
         </div>
       </main>
     </div>

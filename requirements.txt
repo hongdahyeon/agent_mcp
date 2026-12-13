@@ -1,5 +1,6 @@
 mcp
 fastapi
+httpx
 uvicorn
 sse-starlette
 
@@ -21,3 +22,11 @@ markdown
 
 # PDF generation
 fpdf2
+
+# Export to CSV/Excel
+pandas
+openpyxl
+
+# Testing
+pytest
+pytest-asyncio
